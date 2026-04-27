@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user preferences, learned traits, and interaction history.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The display name of the user."
+        },
+        "mood": {
+          "type": "string",
+          "description": "The current mood of Friday for this user (e.g., normal, rag, oviman, dostomi, hasi)."
+        },
+        "learnedTraits": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "A list of facts or preferences Friday has learned about the user."
+        },
+        "lastInteraction": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The timestamp of the last interaction."
+        },
+        "transcript": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "The recent conversation history for this user."
+        },
+        "consciousnessLevel": {
+          "type": "number",
+          "description": "Friday's current consciousness level for this user."
+        },
+        "evolutionLevel": {
+          "type": "integer",
+          "description": "Friday's current evolution stage (1-10)."
+        },
+        "neuralBreakthroughs": {
+          "type": "integer",
+          "description": "Total number of neural breakthroughs achieved."
+        }
+      },
+      "required": ["name", "learnedTraits", "lastInteraction"]
+    },
+    "Call": {
+      "title": "Call",
+      "description": "Represents an incoming or missed call.",
+      "type": "object",
+      "properties": {
+        "callerName": { "type": "string" },
+        "callerId": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["incoming", "missed", "answered"] },
+        "userId": { "type": "string" }
+      },
+      "required": ["callerName", "timestamp", "status", "userId"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "A contact in the user's address book.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "userId": { "type": "string" }
+      },
+      "required": ["name", "userId"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A message from a platform like WhatsApp or Facebook.",
+      "type": "object",
+      "properties": {
+        "senderName": { "type": "string" },
+        "platform": { "type": "string", "enum": ["WhatsApp", "Facebook", "SMS"] },
+        "content": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["unread", "read", "replied"] },
+        "userId": { "type": "string" }
+      },
+      "required": ["senderName", "platform", "content", "timestamp", "status", "userId"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Collection of user profiles indexed by their Firebase Auth UID."
+    },
+    "calls/{callId}": {
+      "schema": "Call",
+      "description": "Collection of calls for all users."
+    },
+    "contacts/{contactId}": {
+      "schema": "Contact",
+      "description": "Address book contacts."
+    },
+    "messages/{messageId}": {
+      "schema": "Message",
+      "description": "Collection of incoming messages."
+    },
+    "admins/{adminId}": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "email": { "type": "string" }
+        }
+      },
+      "description": "List of global administrator UIDs."
+    }
+  }
+}

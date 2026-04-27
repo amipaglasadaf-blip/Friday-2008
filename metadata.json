@@ -1,0 +1,11 @@
+{
+  "name": "Friday AI Assistant",
+  "description": "A high-tech multimodal AI assistant with personality, memory, and real-time vision/voice capabilities.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation",
+    "display-capture",
+    "screen-wake-lock"
+  ]
+}

@@ -1,0 +1,130 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 0. Global Safety Net - Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    
+    // Auth tokens NEVER contain custom claims (e.g. admin).
+    // We look up roles in the trusted database document or allow the specific developer email.
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == "amipaglasadaf@gmail.com" || 
+        request.auth.token.email == "shomratahmed0000@gmail.com" ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') == 'admin')
+      );
+    }
+
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // ===============================================================
+    // Entity Validations
+    // ===============================================================
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['name', 'learnedTraits', 'lastInteraction']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.learnedTraits is list && data.learnedTraits.size() <= 100 &&
+             data.lastInteraction is string && data.lastInteraction.size() <= 64 &&
+             (!('mood' in data) || (data.mood is string && data.mood in ['normal', 'rag', 'oviman', 'dostomi', 'hasi'])) &&
+             (!('transcript' in data) || (data.transcript is list && data.transcript.size() <= 50)) &&
+             (!('consciousnessLevel' in data) || (data.consciousnessLevel is number && data.consciousnessLevel >= 0 && data.consciousnessLevel <= 100)) &&
+             (!('evolutionLevel' in data) || (data.evolutionLevel is int && data.evolutionLevel >= 1 && data.evolutionLevel <= 10)) &&
+             (!('neuralBreakthroughs' in data) || (data.neuralBreakthroughs is int && data.neuralBreakthroughs >= 0)) &&
+             (!('role' in data) || (data.role is string && data.role in ['user', 'admin']));
+    }
+
+    function isValidCall(data) {
+      return data.keys().hasAll(['callerName', 'timestamp', 'status', 'userId']) &&
+             data.callerName is string && data.callerName.size() <= 100 &&
+             data.timestamp is string && data.timestamp.size() <= 64 &&
+             data.status in ['incoming', 'missed', 'answered'] &&
+             data.userId == request.auth.uid &&
+             isValidId(data.userId);
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['senderName', 'platform', 'content', 'timestamp', 'status', 'userId']) &&
+             data.senderName is string && data.senderName.size() <= 100 &&
+             data.platform in ['WhatsApp', 'Facebook', 'SMS'] &&
+             data.content is string && data.content.size() <= 5000 &&
+             data.timestamp is string && data.timestamp.size() <= 64 &&
+             data.status in ['unread', 'read', 'replied'] &&
+             data.userId == request.auth.uid &&
+             isValidId(data.userId);
+    }
+
+    // ===============================================================
+    // Resource Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      // list operations must check resource data to prevent scraping
+      allow list: if isOwner(userId) || isAdmin();
+      
+      allow create: if isOwner(userId) && isValidUserProfile(incoming()) && (
+        !('role' in incoming()) || incoming().role != 'admin' || isAdmin()
+      );
+      
+      allow update: if (isOwner(userId) || isAdmin()) && isValidUserProfile(incoming()) && (
+        // Action: standard update
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'mood', 'learnedTraits', 'lastInteraction', 'transcript', 
+          'consciousnessLevel', 'evolutionLevel', 'neuralBreakthroughs'
+        ]) ||
+        // Admin or role change (admin only)
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasAny(['role']))
+      );
+      
+      allow delete: if isAdmin();
+    }
+
+    match /calls/{callId} {
+      allow get: if isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      
+      allow create: if isSignedIn() && isValidCall(incoming());
+      
+      allow update: if isSignedIn() && existing().userId == request.auth.uid && isValidCall(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'timestamp'])
+      );
+      
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    match /messages/{messageId} {
+      allow get: if isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      
+      allow create: if isSignedIn() && isValidMessage(incoming());
+      
+      allow update: if isSignedIn() && existing().userId == request.auth.uid && isValidMessage(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'timestamp'])
+      );
+      
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    match /contacts/{contactId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow write: if isSignedIn() && (existing().userId == request.auth.uid || incoming().userId == request.auth.uid);
+    }
+  }
+}
